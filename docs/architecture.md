@@ -1,6 +1,6 @@
 # Note Everything — application overview and architecture
 
-Note Everything is a private work log. Its basic unit is a note about something you did or want to remember. Saving a sentence should be enough to build a useful history. Projects give that history context, and follow-ups let you act on a commitment without losing the note that explains it.
+Note Everything is a private notebook for work and personal notes. Each space has its own folder tree. You can save a sentence at the root, create a formatted note in a subfolder, or move an existing note as the collection grows.
 
 This document defines the proposed first release. The [implementation plan](implementation-plan.md) gives the build order and the checks for each milestone.
 
@@ -8,19 +8,21 @@ This document defines the proposed first release. The [implementation plan](impl
 
 | Intent | User path | Result |
 |---|---|---|
-| Record work as it happens | In Work, write “Finance confirmed the corrected invoice totals” and save. | The note appears in today's Work history. Text is the only required input. Its first nonempty line serves as its label. |
-| Keep a project history | Assign that note to Billing. Later, open Billing and record the rollout there. | A note started in Billing inherits the project. Both notes appear in Billing and on their respective activity dates. Editing either view edits the same record. |
+| Record work as it happens | In Work, open Projects → Billing and select **New note**. Give the note a title, write what happened, and save. | The note appears in Billing's alphabetical list. Its date appears under the title. |
+| Organize related notes | Create a Tests subfolder in Billing and move a test note there. | The note keeps its identity, content and date. Its folder path changes. |
+| Format a note | Use the editor toolbar to add a heading, bold text, a checklist or a code block. | The editor displays the formatting as you write. A saved note opens with the same formatting on another device. |
 | Pick up a commitment | On the rollout note, add “Check the next invoice batch” and give it a Friday due date. | The item appears in Work's open follow-ups. Open it to recover the rollout context. Marking it complete records the completion time. |
-| Change context | Switch to Personal and record progress on a renovation. | Capture, project choices, search, reviews and follow-ups now use Personal. Returning to Work recovers any unfinished Work draft. |
-| Find an earlier decision | Search Work for “invoice totals” and narrow by project or activity dates. | Results show matching notes, their dates, project names and a short excerpt. Opening a result retrieves the full note. |
-| Prepare a status update | Open a week in Work and copy its review. | The review groups entries by day and project, lists follow-ups completed during that week, and identifies follow-ups still open today. The copied plain text is ready to edit or share. |
+| Change context | Switch to Personal and record progress on a renovation. | The folder tree, note list, search and follow-ups use Personal. Returning to Work recovers any unfinished Work draft. |
+| Find an earlier decision | Search Work for “invoice totals,” select December 2, or combine a keyword with a date range. | Results show matching titles, note dates, folder paths and a short excerpt. Opening a result retrieves the full note. |
+| Prepare a status update | Open a week in Work and copy its review. | The review groups the week's entries by folder, lists follow-ups completed during that week, and identifies follow-ups still open today. The copied plain text is ready to edit or share. |
 
-You can record Tuesday's work on Friday by setting the activity date to Tuesday. You can also save a note before deciding which project it belongs to. Both cases feed the same history immediately.
+On desktop, the sidebar contains the space switcher, folder tree, search and trash. The center lists notes in the selected folder. The editor opens on the right. On a phone, the folder tree, note list and editor each have their own view with back navigation.
 
 ## Scope and defaults
 
 - One owner signs in from multiple devices. Work and Personal are provisioned once. Every operation has an explicit space. A note stays in its original space throughout its life.
-- Notes are plain text. A note can belong to one project and produce any number of follow-ups. Project assignment, due dates and follow-ups are optional.
+- A note belongs to one folder or the root of its space. Folders can contain notes and other folders. The selected folder determines where a new note goes. The note list is alphabetical by title.
+- The visual editor supports headings, bold, italics, lists, checklists, links and code. Use the existing activity date as the note date. For a new note it defaults to the current date in the owner's timezone. Display and search use that same date.
 - PostgreSQL holds saved data. A browser draft survives an accidental reload on that device. The first release requires a connection to confirm a save.
 - The release includes search, weekly review, per-space export, backup and restoration. Shared editing, attachments, recurring reminders and offline synchronization are deferred.
 
@@ -58,28 +60,28 @@ Use UUID primary keys, foreign keys for relationships, date-only columns for cal
 |---|---|---|
 | User | Stable authentication identity, IANA timezone | Unique authentication identity. Confirm the owner's timezone at setup. |
 | Space | Owner ID, kind (`work` or `personal`) | Unique per owner and kind. Provision both in one transaction on first sign-in. |
-| Project | Space ID, name, optional archive timestamp | Require a nonblank name. Archived projects retain their notes and history. |
-| Note | Space ID, optional project ID, body, activity date, created and updated timestamps, integer version, optional trash timestamp | Require nonblank text. A composite foreign key from (space ID, project ID) to the project's unique (space ID, ID) pair enforces same-space assignment. |
-| Follow-up | Parent note ID, text, optional due date, creation timestamp, optional completion timestamp | Require nonblank text. Derive owner, space and project through the parent. Completing sets a timestamp once. Reopening clears it. |
+| Folder | Space ID, optional parent folder ID, name | A null parent denotes the space root. A composite foreign key enforces that parent and child share a space. Reject moves that would place a folder inside itself or one of its descendants. |
+| Note | Space ID, optional folder ID, title, structured document, plain-text body, activity date, created and updated timestamps, integer version, optional trash timestamp | A composite foreign key enforces that folder and note share a space. The plain-text body supports excerpts, search and compatibility with the first client. |
+| Follow-up | Parent note ID, text, optional due date, creation timestamp, optional completion timestamp | Require nonblank text. Derive owner, space and folder through the parent. Completing sets a timestamp once. Reopening clears it. |
 
-Start with indexes on space ownership, notes by space and activity date, notes by project and activity date, follow-ups by parent, and a PostgreSQL GIN full-text index on note bodies. Use a single explicit text-search configuration for indexing and querying. Check query plans with a representative history before adding indexes.
+Index folders by space and parent, and notes by space, folder and title for navigation. Use an activity-date index for date filtering and a PostgreSQL GIN full-text index over note titles and plain-text bodies. Use the same explicit text-search configuration for indexing and querying. Store the editor's document and its text projection together. Render supported editor nodes and link types with the application renderer.
 
 ## Write behavior
 
 - **Capture and retry.** Save a note in one transaction. If a response is lost, retry with the same UUID. An existing note in the authorized space yields its current state and the retry cannot overwrite subsequent edits. An ID collision outside the authorized space returns a generic conflict. Keep pending draft text until acknowledgement.
-- **Draft isolation.** Key drafts by signed-in owner, space and capture context (general capture, project or existing note). Preserve the pending note ID for a retry. Switching spaces cannot move a draft. Clear local drafts on explicit sign-out.
+- **Draft isolation.** Key drafts by signed-in owner, space and capture context (root, folder or existing note). Read legacy plain-text drafts during the transition. Preserve the pending note ID for a retry. Clear local drafts on explicit sign-out.
 - **Editing.** Match owner, space, ID and version when updating a note. Advance the version on each change, including trash and restore. A stale write returns a conflict. Retain the local text and let the owner inspect the latest saved version before resubmitting.
-- **Archiving and trash.** An archived project remains searchable and its existing notes remain editable. Reject new assignments to it. Trashing a note hides it and its follow-ups from active queries. Restore clears the trash timestamp and makes their previous state visible again. Provide a space-scoped trash listing for recovery.
+- **Note moves and trash.** Moving a note updates its folder and version. Trashing it hides the note and its follow-ups from active queries. Restore clears the trash timestamp and makes their previous state visible again. Provide a space-scoped trash listing for recovery.
 - **Follow-up state.** An open follow-up has no completion timestamp. Repeating a completion preserves its original completion time. The completed section of a review reflects the current saved completion timestamp. Reopening an item removes that completion from the review.
 
 ## Read behavior
 
 | View | Query rules |
 |---|---|
-| Day and project history | Filter active notes by space and selected date or project. Order by activity date descending, creation time descending, then ID for stable pagination. Editing the body keeps its place in history. |
-| Search | Search active note bodies in the selected space, optionally filtered by project and inclusive activity-date range. Rank by text relevance, then use history order to break ties. Archived projects remain available as history filters. |
+| Folder navigation | List the selected folder's direct children and active notes in the selected space. At the root, include notes without a folder. Sort notes by title and ID for stable pagination. |
+| Search | Search active notes in the selected space by keywords in title or body, the displayed note date, or both. Accept a single day or an inclusive range. Combined searches require both conditions. Rank keyword results by relevance with title and ID as tie-breakers. Sort date-only results by title and ID. Include the note's folder path and date in results. |
 | Open follow-ups | Join to active parent notes in the selected space. Put dated items first, earliest due first, followed by undated items. Each result includes enough parent context to open its note. |
-| Weekly review | Use Monday through Sunday in the owner's timezone. Group active notes by activity date and project, including an unassigned group. Select completions by timestamp from local Monday midnight up to the next local Monday midnight. Label open items “Currently open,” including when reviewing a past week. |
-| Export | Produce a versioned JSON snapshot of one space in a consistent read transaction. Include projects, notes and follow-ups with IDs, relationships, dates and lifecycle fields, including archived projects and trashed notes. Omit session and authentication data. |
+| Weekly review | Use Monday through Sunday in the owner's timezone. Group the week's active notes by folder, including notes at the root. Select completions by timestamp from local Monday midnight up to the next local Monday midnight. Label open items “Currently open,” including when reviewing a past week. |
+| Export | Produce a versioned JSON snapshot of one space in a consistent read transaction. Include the folder tree, notes and follow-ups with IDs, relationships, dates, document content and lifecycle fields, including trashed notes. Omit session and authentication data. |
 
 The review is a live reading of saved records. For example, editing an old note changes its text in that week's review. Copying a review produces a point-in-time text summary.

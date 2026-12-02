@@ -1,6 +1,15 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { JSONContent } from "@tiptap/react";
 
 export type Space = { id: string; kind: "work" | "personal" };
+export type Folder = { id: string; name: string; parent_id: string | null; version: number };
+export type NoteSummary = {
+  id: string;
+  folder_id: string | null;
+  title: string;
+  excerpt: string;
+  activity_date: string;
+};
 export type Workspace = {
   timezone: string | null;
   today: string | null;
@@ -8,9 +17,11 @@ export type Workspace = {
 };
 export type Note = {
   id: string;
+  folder_id: string | null;
+  title: string;
   body: string;
+  document: JSONContent | null;
   activity_date: string;
-  created_at: string;
   version: number;
   trashed_at: string | null;
 };
@@ -35,11 +46,11 @@ export async function call<T>(client: SupabaseClient, name: string, args: Record
 
 export function message(error: unknown) {
   const code = errorCode(error);
-  if (code === "PGRST106") return "Add notes_api to Exposed schemas in Supabase.";
-  if (code === "PGRST202") return "Run the daily log migration in Supabase and retry.";
-  if (code === "42501") return "This account needs owner access. Check its enrollment in Supabase.";
-  if (code === "22023") return "Choose a valid timezone from the list.";
-  return "Couldn’t reach or save to the daily log. Check your connection and retry.";
+  if (code === "PGRST106") return "Vérifie que notes_api figure dans les schémas exposés de Supabase.";
+  if (code === "PGRST202") return "Applique les migrations du carnet dans Supabase, puis réessaie.";
+  if (code === "42501") return "Ce compte doit être autorisé à accéder au carnet.";
+  if (code === "23503") return "Le dossier de destination n’est plus disponible.";
+  return "Impossible de joindre le carnet. Vérifie ta connexion et réessaie.";
 }
 
 export function errorCode(error: unknown) {
@@ -55,7 +66,24 @@ export function dayInZone(timezone: string) {
 }
 
 export function formatDay(day: string) {
-  return new Intl.DateTimeFormat("en", {
-    weekday: "long", month: "long", day: "numeric", timeZone: "UTC",
+  return new Intl.DateTimeFormat("fr", {
+    year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
   }).format(new Date(day + "T12:00:00Z"));
+}
+
+export function titleFor(title: string, body: string) {
+  return title.trim() || body.trim().split("\n")[0]?.trim().slice(0, 200) || "Sans titre";
+}
+
+export function folderTrail(folders: Folder[], id: string | null) {
+  const map = new Map(folders.map((folder) => [folder.id, folder]));
+  const path: Folder[] = [];
+  for (let folder = id && map.get(id); folder; folder = folder.parent_id && map.get(folder.parent_id)) {
+    path.unshift(folder);
+  }
+  return path;
+}
+
+export function folderLabel(folders: Folder[], id: string | null) {
+  return folderTrail(folders, id).map((folder) => folder.name).join(" / ") || "Racine";
 }

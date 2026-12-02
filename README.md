@@ -1,6 +1,6 @@
 # Note Everything
 
-A private daily log for Work and Personal. The first implementation covers GitHub sign-in, owner enrollment, note capture and editing, local draft recovery, date browsing, trash and restoration.
+A private notebook for Work and Personal. Browse folders and subfolders, format notes in a visual editor, and search by keyword, date, or both. The app also supports GitHub sign-in, local draft recovery, trash and restoration.
 
 - [Set up Supabase and GitHub Pages](docs/setup.md)
 - [Application architecture](docs/architecture.md)

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { call, errorCode, getClient, message, type Workspace } from "./data";
 import { clearDrafts } from "./drafts";
-import { DailyLog } from "./daily-log";
+import { Notebook } from "./notebook";
+import { BookOpen, LogOut } from "lucide-react";
 
 export function NoteApp() {
   const [client, setClient] = useState<SupabaseClient | null>(null);
@@ -17,7 +18,7 @@ export function NoteApp() {
   useEffect(() => {
     const query = new URLSearchParams(location.search);
     if (query.has("error")) {
-      setAuthError("GitHub sign-in did not finish. Try signing in again.");
+      setAuthError("La connexion à GitHub a été interrompue. Réessaie.");
       history.replaceState(null, "", location.pathname);
     }
     const backend = getClient();
@@ -37,7 +38,7 @@ export function NoteApp() {
         }
       }
       if (!current && query.has("code")) {
-        setAuthError("The sign-in link has expired. Try signing in again.");
+        setAuthError("Le lien de connexion a expiré. Réessaie.");
       }
       query.delete("code");
       setSession(current);
@@ -62,7 +63,7 @@ export function NoteApp() {
       options: { redirectTo: location.origin + location.pathname },
     }).catch(() => ({ error: true }));
     if (error) {
-      setAuthError("Couldn’t open GitHub sign-in. Check the provider settings and retry.");
+      setAuthError("Impossible d’ouvrir GitHub. Vérifie les réglages de connexion et réessaie.");
       setSigningIn(false);
     }
   }
@@ -73,7 +74,7 @@ export function NoteApp() {
     setAuthError("");
     const { error } = await client.auth.signOut({ scope: "local" }).catch(() => ({ error: true }));
     if (error) {
-      setAuthError("Couldn’t sign out. Check your connection and retry.");
+      setAuthError("Impossible de te déconnecter. Vérifie ta connexion et réessaie.");
     } else {
       clearDrafts(session.user.id);
       setSigningIn(false);
@@ -82,29 +83,29 @@ export function NoteApp() {
   }
 
   return (
-    <main className="shell">
+    <main className={session ? "shell app-shell" : "shell"}>
       <header className="site-header">
-        <p className="brand">Note Everything</p>
+        <p className="brand"><BookOpen size={22} strokeWidth={1.8} aria-hidden /> Note Everything</p>
         {session && (
           <button type="button" className="quiet" onClick={signOut} disabled={signingOut}>
-            {signingOut ? "Signing out…" : "Sign out"}
+            <LogOut size={17} aria-hidden /> {signingOut ? "Déconnexion…" : "Se déconnecter"}
           </button>
         )}
       </header>
       {authError && <p className="error" role="alert">{authError}</p>}
       {!ready ? (
-        <p role="status">Opening your log…</p>
+        <p role="status">Ouverture du carnet…</p>
       ) : !client ? (
         <section className="intro">
-          <h1>Connect your daily log</h1>
-          <p>Set the Supabase project URL and publishable key, then rebuild the app.</p>
+          <h1>Connecter le carnet</h1>
+          <p>Configure l’URL et la clé publiable de ton projet Supabase, puis relance le build.</p>
         </section>
       ) : !session ? (
         <section className="intro">
-          <h1>Your daily log</h1>
-          <p>Keep a record of what you did, at work and at home.</p>
+          <h1>Ton carnet de notes</h1>
+          <p>Tes notes de travail et tes notes personnelles, chacune dans son espace.</p>
           <button type="button" className="primary" onClick={signIn} disabled={signingIn}>
-            {signingIn ? "Opening GitHub…" : "Sign in with GitHub"}
+            {signingIn ? "Ouverture de GitHub…" : "Se connecter avec GitHub"}
           </button>
         </section>
       ) : (
@@ -141,20 +142,20 @@ function WorkspaceGate({ client, owner }: { client: SupabaseClient; owner: strin
     try {
       setWorkspace(await call<Workspace>(client, "workspace", { p_timezone: timezone }));
     } catch (failure) {
-      setError(message(failure));
+      setError(errorCode(failure) === "22023" ? "Choisis un fuseau horaire valide." : message(failure));
     } finally {
       setSaving(false);
     }
   }
 
   if (!workspace) {
-    if (!error) return <p role="status">Loading your spaces…</p>;
+    if (!error) return <p role="status">Chargement des espaces…</p>;
     return (
       <section className="intro">
-        <h1>{needsEnrollment ? "Owner access required" : "Couldn’t open your spaces"}</h1>
+        <h1>{needsEnrollment ? "Accès propriétaire requis" : "Impossible d’ouvrir tes espaces"}</h1>
         <p role="alert">{error}</p>
         <button type="button" onClick={() => { setError(""); setAttempt(attempt + 1); }}>
-          Retry
+          Réessayer
         </button>
       </section>
     );
@@ -162,10 +163,10 @@ function WorkspaceGate({ client, owner }: { client: SupabaseClient; owner: strin
   if (!workspace.timezone) {
     return (
       <section className="intro">
-        <h1>Set your timezone</h1>
-        <p>Use this timezone to decide when each day starts in your log.</p>
+        <h1>Choisis ton fuseau horaire</h1>
+        <p>Ce fuseau détermine la date attribuée aux nouvelles notes.</p>
         <form className="setup" onSubmit={confirmTimezone}>
-          <label htmlFor="timezone">Timezone</label>
+          <label htmlFor="timezone">Fuseau horaire</label>
           <input id="timezone" value={timezone} onChange={(event) => setTimezone(event.target.value)}
             list="timezones" required disabled={saving} />
           <datalist id="timezones">
@@ -173,11 +174,11 @@ function WorkspaceGate({ client, owner }: { client: SupabaseClient; owner: strin
           </datalist>
           {error && <p className="error" role="alert">{error}</p>}
           <button type="submit" className="primary" disabled={saving}>
-            {saving ? "Setting up…" : "Open my log"}
+            {saving ? "Configuration…" : "Ouvrir mon carnet"}
           </button>
         </form>
       </section>
     );
   }
-  return <DailyLog client={client} owner={owner} spaces={workspace.spaces} timezone={workspace.timezone} />;
+  return <Notebook client={client} owner={owner} spaces={workspace.spaces} timezone={workspace.timezone} />;
 }

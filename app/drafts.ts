@@ -1,4 +1,13 @@
-export type Draft = { body: string; day: string; version?: number };
+import type { JSONContent } from "@tiptap/react";
+
+export type Draft = {
+  body: string;
+  day: string;
+  version?: number;
+  title?: string;
+  folderId?: string | null;
+  document?: JSONContent | null;
+};
 export type Capture = { draft: Draft; pending?: { draft: Draft; id: string } };
 
 const ownerPrefix = (owner: string) => "note-everything:draft:" + owner + ":";

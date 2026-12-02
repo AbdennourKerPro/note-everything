@@ -1,11 +1,17 @@
-# Set up the daily log on Supabase and GitHub
+# Set up the notebook on Supabase and GitHub
 
-This guide deploys the initial daily log using **Supabase Free** and **GitHub Pages**. The build needs Node.js 22 and npm. The configured Git remote is `AbdennourKerPro/note-everything`. The URLs below assume that repository publishes the site. If you publish from a separate repository, substitute its name everywhere you see the Pages URL.
+This guide deploys the notebook using **Supabase Free** and **GitHub Pages**. The build needs Node.js 22 and npm. The configured Git remote is `AbdennourKerPro/note-everything`. The URLs below assume that repository publishes the site. If you publish from a separate repository, substitute its name everywhere you see the Pages URL.
+
+## Upgrade an existing daily log
+
+1. In your existing Supabase project, open **SQL Editor → New query**. Run the entire [folder notebook migration](../supabase/migrations/20261202230000_folder_notebook.sql) once. It adds folders, formatting and search. Existing notes appear at the root of their current space with their dates and contents.
+2. Deploy the new GitHub Pages build after the migration succeeds. For GitHub Actions, pushing the changes to `main` triggers the workflow. With a separate public publishing repository, rebuild and copy the new static export as described in step 3.
+3. Open an existing note from **Racine** and search for it by its displayed date. Create a test folder and a formatted note, and reload the app to verify that the note and its formatting were saved.
 
 ## 1. Create the Supabase project
 
 1. In the [Supabase dashboard](https://supabase.com/dashboard), create a project in a **Free** organization. Choose a nearby region and save the generated database password in your password manager.
-2. Open **SQL Editor → New query**. Paste the entire [daily log migration](../supabase/migrations/20261202210000_daily_log.sql) and run it once. It creates the private tables, database access policies, and callable functions.
+2. Open **SQL Editor → New query**. Run the [daily log migration](../supabase/migrations/20261202210000_daily_log.sql) first, then the [folder notebook migration](../supabase/migrations/20261202230000_folder_notebook.sql). Run each file in full once.
 3. Open **Integrations → Data API → Settings**. Ensure that the Data API is enabled. Under **Exposed schemas**, add `notes_api`. Keep `notes_private` out of this list. Leave the existing schemas alone if this is a project you already use.
 4. Copy the project URL from **Connect** and the **Publishable key** from **Project Settings → API Keys**. The key must start with `sb_publishable_`. You’ll use these two values when building the app. Keep the Supabase secret key, service-role key and database password out of the web build. [Custom schemas](https://supabase.com/docs/guides/api/using-custom-schemas) · [API keys](https://supabase.com/docs/guides/api/api-keys)
 
@@ -64,7 +70,7 @@ On GitHub Free, the publishing repository must be public. The site serves the co
 
 ## 4. Enroll your account and verify
 
-1. Open the published app and choose **Sign in with GitHub**. Sign in with your own GitHub account. The app will show **Owner access required** until enrollment.
+1. Open the published app and choose **Se connecter avec GitHub**. Sign in with your own GitHub account. The app will show **Accès propriétaire requis** until enrollment.
 2. In Supabase **Authentication → Users**, verify the GitHub identity of the user you just created and copy its **User UID**. In **SQL Editor**, run this statement with that UUID:
 
    ```sql
@@ -73,8 +79,35 @@ On GitHub Free, the publishing repository must be public. The site serves the co
    on conflict (owner_id) do nothing;
    ```
 
-3. Return to the app, select **Retry**, and confirm your timezone. Work and Personal appear after setup. In Supabase **Authentication → Sign In / Providers**, turn off **Allow new users to sign up** after your account is enrolled if this project is dedicated to Note Everything.
-4. Sign in on a second device. Save a sample note in Work and open it on both devices. Edit it on one device, then try saving a different edit from the older tab. Verify that the app shows the latest saved note and keeps the older draft. Check that the note is absent from Personal and that trash and restore work.
+3. Return to the app, select **Réessayer**, and confirm your timezone. Travail and Personnel appear after setup. In Supabase **Authentication → Sign In / Providers**, turn off **Allow new users to sign up** after your account is enrolled if this project is dedicated to Note Everything.
+4. Sign in on a second device. Save a sample note in **Travail** and open it on both devices. Edit it on one device, then try saving a different edit from the older tab. Verify that the app shows the latest saved note and keeps the older draft. Check that the note is absent from **Personnel** and that trash and restore work.
 5. Before relying on the app for work notes, run the initial encrypted backup and isolated restore in the [implementation plan](implementation-plan.md#6-verify-portability-and-recovery).
 
 For local development, set the two Supabase values in `.env.local`, leave `NEXT_PUBLIC_BASE_PATH` blank, and run `npm ci` followed by `npm run dev`. Open `http://localhost:3000/` using the exact hostname you allowlisted in Supabase.
+
+## If Supabase says the GitHub provider is disabled
+
+If **Se connecter avec GitHub** opens a Supabase page with `Unsupported provider: provider is not enabled`, check the project reference in that page's hostname. Open that project in Supabase, then go to **Authentication → Sign In / Providers → GitHub**. Turn on **GitHub Enabled**, confirm the OAuth Client ID and Client Secret are filled in, and select **Save**. Reopen the settings to confirm the toggle stayed on. Return to the app and click **Se connecter avec GitHub** again. [Supabase GitHub provider setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)
+
+## If the app says to add notes_api to Exposed schemas
+
+This message means the app received `PGRST106` from the Data API. To see the API's response, open your browser's **Network** panel and select **Retry** in the app. Find the request to `/rest/v1/rpc/workspace` and check its hostname and **Response** tab. In Supabase, open that same project and check **Integrations → Data API → Settings → Exposed schemas** for `notes_api`. Save the settings and retry. [Supabase PostgREST error codes](https://supabase.com/docs/guides/api/rest/postgrest-error-codes)
+
+If the dashboard already lists the schema, use **SQL Editor** to verify the migration and check for a role-level override.
+
+```sql
+select to_regnamespace('notes_api') as api_schema,
+       to_regprocedure('notes_api.workspace(text)') as workspace_function;
+
+select rolconfig from pg_roles where rolname = 'authenticator';
+```
+
+If both objects are missing, apply the daily log migration to this project. If the schema exists but the function is missing, check the migration result for an error. If `rolconfig` contains a `pgrst.db_schemas` override that omits `notes_api`, compare it with the dashboard list. When the dashboard list contains every schema you intend to expose, reset the override to let the dashboard manage it. [Supabase troubleshooting guide](https://supabase.com/kb/troubleshooting/pgrst106-the-schema-must-be-one-of-the-following-error-when-querying-an-exposed-schema)
+
+```sql
+alter role authenticator reset pgrst.db_schemas;
+notify pgrst, 'reload config';
+notify pgrst, 'reload schema';
+```
+
+If no override exists, run just the two `notify` statements after saving the dashboard settings. Then select **Réessayer** in the app. A successful response opens timezone setup or the notebook. **Accès propriétaire requis** means the API call reached the function and the owner enrollment step is still pending.
