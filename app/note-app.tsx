@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { call, errorCode, getClient, message, type Workspace } from "./data";
 import { clearDrafts } from "./drafts";
-import { Notebook } from "./notebook";
-import { BookOpen, LogOut } from "lucide-react";
+import { ArrowUpRight, BookOpen, FileText, Folder, LogOut, Search } from "lucide-react";
+
+const Notebook = lazy(() => import("./notebook").then(({ Notebook }) => ({ default: Notebook })));
 
 export function NoteApp() {
   const [client, setClient] = useState<SupabaseClient | null>(null);
@@ -83,35 +84,95 @@ export function NoteApp() {
   }
 
   return (
-    <main className={session ? "shell app-shell" : "shell"}>
-      <header className="site-header">
-        <p className="brand"><BookOpen size={22} strokeWidth={1.8} aria-hidden /> Note Everything</p>
-        {session && (
-          <button type="button" className="quiet" onClick={signOut} disabled={signingOut}>
-            <LogOut size={17} aria-hidden /> {signingOut ? "Déconnexion…" : "Se déconnecter"}
-          </button>
-        )}
+    <>
+      <header className={session ? "site-header nav workspace-header" : "site-header nav entry-header"}>
+        <a className="skip-link" href="#carnet">Aller au carnet</a>
+        <div className="wrap nav-inner">
+          <p className="brand"><BookOpen size={22} strokeWidth={1.8} aria-hidden /> Note Everything</p>
+          {session && (
+            <button type="button" className="quiet" onClick={signOut} disabled={signingOut}>
+              <LogOut size={17} aria-hidden /> {signingOut ? "Déconnexion…" : "Se déconnecter"}
+            </button>
+          )}
+        </div>
       </header>
-      {authError && <p className="error" role="alert">{authError}</p>}
-      {!ready ? (
-        <p role="status">Ouverture du carnet…</p>
-      ) : !client ? (
-        <section className="intro">
-          <h1>Connecter le carnet</h1>
-          <p>Configure l’URL et la clé publiable de ton projet Supabase, puis relance le build.</p>
-        </section>
-      ) : !session ? (
-        <section className="intro">
-          <h1>Ton carnet de notes</h1>
-          <p>Tes notes de travail et tes notes personnelles, chacune dans son espace.</p>
-          <button type="button" className="primary" onClick={signIn} disabled={signingIn}>
-            {signingIn ? "Ouverture de GitHub…" : "Se connecter avec GitHub"}
-          </button>
-        </section>
-      ) : (
-        <WorkspaceGate key={session.user.id} client={client} owner={session.user.id} />
-      )}
-    </main>
+      <main id="carnet" tabIndex={-1} className={session ? "shell app-shell" : "shell"}>
+        {authError && <p className="error" role="alert">{authError}</p>}
+        {!ready ? (
+          <p role="status">Ouverture du carnet…</p>
+        ) : !client ? (
+          <section className="intro">
+            <h1>Connecter le carnet</h1>
+            <p>Configure l’URL et la clé publiable de ton projet Supabase, puis relance le build.</p>
+          </section>
+        ) : !session ? (
+          <section className="hero login-hero" data-enter>
+            <div className="wrap login-layout">
+              <div className="login-copy hero-text">
+                <h1>Ton carnet<br />de notes.</h1>
+                <p>Écris, classe et retrouve tes notes dans deux espaces privés, Travail et Personnel.</p>
+                <button type="button" className="primary login-action" onClick={signIn} disabled={signingIn}>
+                  {signingIn ? "Ouverture de GitHub…" : "Se connecter avec GitHub"}
+                  <ArrowUpRight size={17} aria-hidden />
+                </button>
+              </div>
+              <NotebookPreview />
+            </div>
+          </section>
+        ) : (
+          <WorkspaceGate key={session.user.id} client={client} owner={session.user.id} />
+        )}
+      </main>
+    </>
+  );
+}
+
+function NotebookPreview() {
+  const visual = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const element = visual.current;
+    if (!element) return;
+    const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+    const loader = basePath + "/assets/moments/moments.js";
+    let active = true;
+    let destroy: (() => void) | undefined;
+    void import(/* webpackIgnore: true */ /* turbopackIgnore: true */ loader)
+      .then(async ({ mount }) => {
+        if (!active) return;
+        const moment = await mount(element);
+        if (active) destroy = moment?.destroy;
+        else moment?.destroy?.();
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      destroy?.();
+    };
+  }, []);
+
+  return (
+    <div ref={visual} className="login-visual" data-visual aria-hidden="true"
+      data-moment="cursor-spotlight" data-moment-opts='{"radius":360,"rest":[0.18,0.22],"grid":false}'>
+      <div className="preview-frame app-frame">
+        <div className="preview-index">
+          <div className="preview-navigation"><BookOpen size={16} /> Travail</div>
+          <div className="preview-search"><Search size={14} /> Rechercher</div>
+          <div className="preview-folder"><Folder size={14} /> Édition</div>
+          <div className="preview-item"><FileText size={14} /> Le premier numéro</div>
+          <div className="preview-item"><FileText size={14} /> Idées de titres</div>
+        </div>
+        <div className="preview-paper">
+          <div className="preview-path">Travail / Édition</div>
+          <div className="preview-title">Le premier<br />numéro</div>
+          <p>Ouvrir sur le portrait de la libraire. Garder les adresses de quartier pour la dernière page.</p>
+          <ul>
+            <li>Choisir la photo de couverture</li>
+            <li>Relire les légendes</li>
+          </ul>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -180,5 +241,9 @@ function WorkspaceGate({ client, owner }: { client: SupabaseClient; owner: strin
       </section>
     );
   }
-  return <Notebook client={client} owner={owner} spaces={workspace.spaces} timezone={workspace.timezone} />;
+  return (
+    <Suspense fallback={<p role="status">Ouverture du carnet…</p>}>
+      <Notebook client={client} owner={owner} spaces={workspace.spaces} timezone={workspace.timezone} />
+    </Suspense>
+  );
 }

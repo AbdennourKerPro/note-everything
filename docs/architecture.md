@@ -32,7 +32,7 @@ Use GitHub Pages for the application files, Supabase Free for sign-in and saved 
 
 | Component | Technology and responsibility |
 |---|---|
-| Web client | Next.js and TypeScript with static export. GitHub Pages serves the generated HTML, CSS and JavaScript over HTTPS on its included `github.io` address. Load private data in the browser after sign-in. [Next.js static exports](https://nextjs.org/docs/app/guides/static-exports) |
+| Web client | Next.js and TypeScript with static export. GitHub Pages serves the generated HTML, CSS and JavaScript over HTTPS at `notes.abdennour.tech`. Load private data in the browser after sign-in. [Custom domain setup](setup.md#publier-sur-notesabdennourtech) |
 | Hosting and releases | GitHub Free supports Pages from a public publishing repository. The existing source repository can stay private by publishing only the generated files to a separate public repository. Use a standard Linux GitHub Actions runner for public-repository builds, or build locally for the separate publishing repository. [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) · [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) |
 | Identity | Supabase Auth with GitHub OAuth. GitHub handles sign-in on its own domain. Supabase exchanges the callback and issues a session. Only the administratively enrolled owner's Supabase user UUID can access application data. [GitHub sign-in with Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-github) |
 | Data and business rules | One Supabase Free project runs PostgreSQL and the HTTPS Data API. The browser uses the Supabase JavaScript client with a publishable key and the signed-in user's token. SQL functions perform transactional writes, search, weekly review and export. [Supabase Data API security](https://supabase.com/docs/guides/api/securing-your-api) |
@@ -50,7 +50,7 @@ Only the project URL and publishable key belong in the static build configuratio
 
 Supabase Free currently includes a 500 MB database per project and 5 GB of egress. Projects can pause after a week of inactivity. Budget for index growth and backup transfers as well as note text. If a paused backend prevents a save, preserve the draft, resume the project in Supabase and retry using the same note ID. Review usage before reaching the limits. If continued growth exceeds the allowance, evaluate moving the backend to the NAS against its actual memory, storage and remote-access capabilities before any migration. [Supabase pricing](https://supabase.com/pricing)
 
-Pages currently limits a published site to 1 GB and has a soft bandwidth limit of 100 GB per month. Its bandwidth covers the static client. Database traffic counts against Supabase. Use the included domain, standard runners and free project tier throughout. [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
+Pages currently limits a published site to 1 GB and has a soft bandwidth limit of 100 GB per month. Its bandwidth covers the static client. Database traffic counts against Supabase. Use the existing custom domain, standard runners and free project tier throughout. [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
 
 ## Persistent model
 

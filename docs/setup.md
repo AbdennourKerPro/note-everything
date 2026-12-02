@@ -2,6 +2,32 @@
 
 This guide deploys the notebook using **Supabase Free** and **GitHub Pages**. The build needs Node.js 22 and npm. The configured Git remote is `AbdennourKerPro/note-everything`. The URLs below assume that repository publishes the site. If you publish from a separate repository, substitute its name everywhere you see the Pages URL.
 
+## Publier sur notes.abdennour.tech
+
+Ces étapes s’appliquent au carnet déjà publié depuis `AbdennourKerPro/note-everything` avec GitHub Actions. Termine les modifications Supabase avant de basculer le site.
+
+1. Dans le projet Supabase `kyucdqavhpzjlnxgwazq`, ouvre **Authentication → URL Configuration**. Ajoute `https://notes.abdennour.tech/` aux **Redirect URLs** et saisis la même adresse dans **Site URL**. Conserve `https://abdennourkerpro.github.io/note-everything/` pendant la transition. [Configuration Supabase](https://supabase.com/dashboard/project/kyucdqavhpzjlnxgwazq/auth/url-configuration) · [Documentation des redirections](https://supabase.com/docs/guides/auth/redirect-urls)
+2. Dans **GitHub → Settings → Developer settings → OAuth Apps**, ouvre l’application **Note Everything**. Mets **Homepage URL** à `https://notes.abdennour.tech/`. Le champ **Authorization callback URL** doit pointer vers `https://kyucdqavhpzjlnxgwazq.supabase.co/auth/v1/callback`. Supabase utilise le projet existant, ses identifiants OAuth et les migrations déjà appliquées. [Applications OAuth GitHub](https://github.com/settings/developers) · [Intégration GitHub de Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)
+3. Dans les réglages **Pages** de ton compte GitHub, vérifie `notes.abdennour.tech` en ajoutant dans Cloudflare l’enregistrement **TXT** fourni par GitHub. Utilise le nom et la valeur affichés par GitHub et conserve le TXT après validation. Si `abdennour.tech` est déjà vérifié sur ce compte, la vérification couvre ce sous-domaine direct. [Vérifier un domaine](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages)
+4. Dans **AbdennourKerPro/note-everything → Settings → Pages**, saisis `notes.abdennour.tech` dans **Custom domain**, puis enregistre. La source de publication est **GitHub Actions**. [Réglages Pages du dépôt](https://github.com/AbdennourKerPro/note-everything/settings/pages)
+5. Dans **Cloudflare → abdennour.tech → DNS → Records**, recherche `notes`. Si un CNAME existe pour ce nom, modifie-le. Si aucun enregistrement spécifique à `notes` n’existe, crée celui-ci.
+
+   | Champ | Valeur |
+   |---|---|
+   | Type | `CNAME` |
+   | Nom | `notes` |
+   | Cible | `abdennourkerpro.github.io` |
+   | Proxy | **DNS only** (nuage gris) |
+   | TTL | Auto |
+
+   La cible est le nom d’hôte GitHub Pages du compte. Si Cloudflare liste des enregistrements A ou AAAA au nom exact `notes`, identifie d’abord leur destination. Un CNAME au même nom exige leur remplacement. [Configurer un sous-domaine GitHub Pages](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site) · [Modes proxy Cloudflare](https://developers.cloudflare.com/dns/proxy-status/)
+6. Après validation du DNS et émission du certificat par GitHub, active **Enforce HTTPS** dans **Settings → Pages**. Lance **Actions → Deploy daily log to Pages → Run workflow → main**. Le workflow lit le chemin publié par GitHub Pages et génère les ressources à la racine du sous-domaine. Pour un build manuel, laisse `NEXT_PUBLIC_BASE_PATH` vide. [Configuration officielle du workflow](https://github.com/actions/configure-pages/blob/v5/action.yml)
+7. Ouvre `https://notes.abdennour.tech/` et reconnecte-toi avec GitHub. Vérifie que le retour ouvre le carnet sur ce même domaine et qu’une note enregistrée est visible. Les sessions et brouillons locaux appartiennent à leur adresse d’origine. Enregistre tes brouillons ouverts sur l’ancienne adresse avant la bascule.
+
+Pour contrôler le DNS, `dig +short notes.abdennour.tech CNAME` doit renvoyer `abdennourkerpro.github.io.`. Si le carnet s’affiche sans styles ou si des fichiers sous `/note-everything/_next/` renvoient une 404, relance le workflow après l’enregistrement du domaine et vérifie que le build charge ses fichiers sous `/_next/`.
+
+Si `curl -I https://notes.abdennour.tech/` renvoie `x-vercel-error: DEPLOYMENT_NOT_FOUND`, le trafic arrive encore chez Vercel. Vérifie la cible et le mode proxy de l’enregistrement `notes` dans Cloudflare. Si une entrée générique `*` couvre le sous-domaine, ajoute l’entrée spécifique `notes` et garde la générique pour les autres hôtes.
+
 ## Upgrade an existing daily log
 
 1. In your existing Supabase project, open **SQL Editor → New query**. Run the entire [folder notebook migration](../supabase/migrations/20261202230000_folder_notebook.sql) once. It adds folders, formatting and search. Existing notes appear at the root of their current space with their dates and contents.
