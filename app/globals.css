@@ -1,0 +1,118 @@
+:root {
+  color-scheme: light;
+  --canvas: #f5f4ee;
+  --paper: #fffefa;
+  --text: #192824;
+  --muted: #4d6058;
+  --line: #c4cec5;
+  --accent: #205843;
+  --accent-hover: #154833;
+  --selected: #e2ece3;
+  --error: #8e2922;
+  font-family: system-ui, sans-serif;
+  color: var(--text);
+  background: var(--canvas);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+::selection { background: #d3e6d6; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.shell { max-width: 760px; margin-inline: auto; padding: 18px 24px 64px; }
+.site-header, .toolbar, .title-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.site-header { border-bottom: 1px solid var(--line); min-height: 60px; }
+.brand { font-size: .95rem; font-weight: 720; letter-spacing: -.01em; }
+.toolbar { padding-block: 18px 8px; }
+.title-row { margin-block: 20px; }
+
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.75rem, 5vw, 2.45rem); letter-spacing: -.035em; line-height: 1.15; }
+h2 { font-size: 1.18rem; letter-spacing: -.02em; }
+p { line-height: 1.55; }
+.intro { padding-top: clamp(48px, 12vh, 105px); max-width: 45ch; }
+.intro > p { margin-block: 14px 22px; color: var(--muted); }
+.site-header + p { margin-top: 20px; }
+.setup { display: grid; gap: 10px; }
+.setup button { justify-self: start; }
+
+button, input, textarea {
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-height: 44px;
+}
+button { background: var(--paper); padding: 8px 13px; font-weight: 620; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--selected); }
+button:disabled { cursor: default; opacity: .58; }
+button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+button.quiet { background: transparent; border-color: transparent; }
+button.quiet:hover:not(:disabled) { background: var(--selected); }
+
+.tabs, .date-nav, .form-actions, .activity-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tabs button { border-color: transparent; background: transparent; }
+.tabs button[aria-pressed="true"], button.quiet[aria-pressed="true"] { background: var(--selected); color: var(--accent-hover); }
+input, textarea { background: var(--paper); padding: 9px 10px; caret-color: var(--accent); }
+textarea { width: 100%; min-height: 132px; resize: vertical; line-height: 1.55; }
+textarea::placeholder { color: var(--muted); }
+input[type="date"] { font-variant-numeric: tabular-nums; min-width: 0; }
+label { font-weight: 650; }
+
+.editor {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  padding: clamp(14px, 3vw, 22px);
+}
+.editor textarea { margin-top: -6px; }
+.editor .form-actions { margin-top: 4px; }
+.activity-date label { font-size: .9rem; }
+.muted { color: var(--muted); }
+.error { color: var(--error); }
+.saved-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.conflict { border: 1px solid var(--line); background: var(--canvas); border-radius: 8px; padding: 12px; }
+.conflict > * + * { margin-top: 8px; }
+
+.history { margin-top: 30px; }
+.history > * + * { margin-top: 12px; }
+.note-list { padding: 0; margin-bottom: 0; list-style: none; border-top: 1px solid var(--line); }
+.note-list li { border-bottom: 1px solid var(--line); }
+.note-link {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.note-link time { flex-shrink: 0; color: var(--muted); font-size: .85rem; font-weight: 400; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .shell { padding-inline: 16px; }
+  .note-link { flex-direction: column; gap: 2px; }
+}

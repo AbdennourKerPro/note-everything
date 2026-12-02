@@ -1,0 +1,80 @@
+# Set up the daily log on Supabase and GitHub
+
+This guide deploys the initial daily log using **Supabase Free** and **GitHub Pages**. The build needs Node.js 22 and npm. The configured Git remote is `AbdennourKerPro/note-everything`. The URLs below assume that repository publishes the site. If you publish from a separate repository, substitute its name everywhere you see the Pages URL.
+
+## 1. Create the Supabase project
+
+1. In the [Supabase dashboard](https://supabase.com/dashboard), create a project in a **Free** organization. Choose a nearby region and save the generated database password in your password manager.
+2. Open **SQL Editor → New query**. Paste the entire [daily log migration](../supabase/migrations/20261202210000_daily_log.sql) and run it once. It creates the private tables, database access policies, and callable functions.
+3. Open **Integrations → Data API → Settings**. Ensure that the Data API is enabled. Under **Exposed schemas**, add `notes_api`. Keep `notes_private` out of this list. Leave the existing schemas alone if this is a project you already use.
+4. Copy the project URL from **Connect** and the **Publishable key** from **Project Settings → API Keys**. The key must start with `sb_publishable_`. You’ll use these two values when building the app. Keep the Supabase secret key, service-role key and database password out of the web build. [Custom schemas](https://supabase.com/docs/guides/api/using-custom-schemas) · [API keys](https://supabase.com/docs/guides/api/api-keys)
+
+## 2. Configure GitHub sign-in
+
+1. Open [GitHub → Settings → Developer settings → OAuth Apps](https://github.com/settings/developers). Select **New OAuth App**.
+2. Enter these values and register the app. Replace `PROJECT_REF` with the identifier in your Supabase project URL.
+
+   | GitHub OAuth field | Value |
+   |---|---|
+   | Application name | `Note Everything` |
+   | Homepage URL | `https://abdennourkerpro.github.io/note-everything/` |
+   | Authorization callback URL | `https://PROJECT_REF.supabase.co/auth/v1/callback` |
+   | Enable Device Flow | Unchecked |
+
+3. Copy the **Client ID**, then select **Generate a new client secret**. In Supabase, go to **Authentication → Sign In / Providers → GitHub**. Enable GitHub, paste the Client ID and Client Secret, and save. Store the secret in Supabase and your password manager. [GitHub sign-in with Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)
+4. In Supabase **Authentication → URL Configuration**, set **Site URL** to `https://abdennourkerpro.github.io/note-everything/`. Under **Redirect URLs**, add that same URL with the trailing slash. Add `http://localhost:3000/` if you want to test locally. Keep user sign-ups enabled until your first sign-in creates your Supabase user. [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+
+## 3. Publish on GitHub Pages
+
+On GitHub Free, the publishing repository must be public. The site serves the compiled app. Sign-in, notes and database access rules live in Supabase. [GitHub Pages availability](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+
+### If the source repository is public
+
+1. In the repository, open **Settings → Secrets and variables → Actions → Variables**. Add the following **repository variables**. [GitHub Actions variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)
+
+   | Name | Value |
+   |---|---|
+   | `NEXT_PUBLIC_SUPABASE_URL` | `https://PROJECT_REF.supabase.co` |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Your `sb_publishable_…` key |
+
+2. Open **Settings → Pages**. Under **Build and deployment**, choose **GitHub Actions** as the source.
+3. Push the implementation to `main`. The included [Pages workflow](../.github/workflows/pages.yml) builds and deploys the static export. You can also run **Actions → Deploy daily log to Pages → Run workflow → main**. When the deployment completes, open the URL shown under **Settings → Pages**. [Pages publishing settings](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+### If the source repository stays private
+
+1. Create a separate **public** GitHub repository such as `note-everything-web`. Initialize it with a README so the `main` branch exists. In **Settings → Pages**, choose **Deploy from a branch**, then **main → / (root)**.
+2. Copy [.env.example](../.env.example) to `.env.local` in the source checkout. Set the project URL and publishable key. For this build, set the base path to the name of the public publishing repository.
+
+   ```bash
+   npm ci
+   NEXT_PUBLIC_BASE_PATH=/note-everything-web npm run build
+   ```
+
+3. Clone the publishing repository into a sibling directory. Copy the **contents** of `out/` into that checkout, including `.nojekyll`, then commit and push to its `main` branch. From the source checkout, for the example repository name:
+
+   ```bash
+   git clone https://github.com/AbdennourKerPro/note-everything-web.git ../note-everything-web
+   cp -a out/. ../note-everything-web/
+   git -C ../note-everything-web add .
+   git -C ../note-everything-web commit -m "Publish Note Everything"
+   git -C ../note-everything-web push origin main
+   ```
+
+4. Use `https://abdennourkerpro.github.io/note-everything-web/` in both Supabase URL Configuration fields and the OAuth app’s **Homepage URL**. The GitHub OAuth **callback URL** still points to Supabase.
+
+## 4. Enroll your account and verify
+
+1. Open the published app and choose **Sign in with GitHub**. Sign in with your own GitHub account. The app will show **Owner access required** until enrollment.
+2. In Supabase **Authentication → Users**, verify the GitHub identity of the user you just created and copy its **User UID**. In **SQL Editor**, run this statement with that UUID:
+
+   ```sql
+   insert into notes_private.profiles (owner_id)
+   values ('REPLACE_WITH_YOUR_SUPABASE_USER_UUID'::uuid)
+   on conflict (owner_id) do nothing;
+   ```
+
+3. Return to the app, select **Retry**, and confirm your timezone. Work and Personal appear after setup. In Supabase **Authentication → Sign In / Providers**, turn off **Allow new users to sign up** after your account is enrolled if this project is dedicated to Note Everything.
+4. Sign in on a second device. Save a sample note in Work and open it on both devices. Edit it on one device, then try saving a different edit from the older tab. Verify that the app shows the latest saved note and keeps the older draft. Check that the note is absent from Personal and that trash and restore work.
+5. Before relying on the app for work notes, run the initial encrypted backup and isolated restore in the [implementation plan](implementation-plan.md#6-verify-portability-and-recovery).
+
+For local development, set the two Supabase values in `.env.local`, leave `NEXT_PUBLIC_BASE_PATH` blank, and run `npm ci` followed by `npm run dev`. Open `http://localhost:3000/` using the exact hostname you allowlisted in Supabase.
