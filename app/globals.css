@@ -240,9 +240,13 @@ button.disclosure[aria-expanded="true"] svg { transform: rotate(90deg); }
 .prose .tiptap[contenteditable="false"] { min-height: 0; }
 .prose .tiptap > :first-child { margin-top: 0; }
 .prose p + p { margin-block-start: .7em; }
-.prose h2, .prose h3 { margin-block: 1.25em .35em; line-height: 1.25; }
+.prose :is(h1, h2, h3, h4, h5, h6) { margin-block: 1.25em .35em; line-height: 1.25; }
+.prose h1 { font-size: 1.65rem; }
 .prose h2 { font-size: 1.36rem; }
 .prose h3 { font-size: 1.15rem; }
+.prose h4 { font-size: 1.05rem; }
+.prose h5 { font-size: .95rem; }
+.prose h6 { font-size: .9rem; color: var(--muted); }
 .prose ul, .prose ol { padding-left: 23px; }
 .prose ul[data-type="taskList"] { list-style: none; padding-left: 0; }
 .prose ul[data-type="taskList"] > li { display: flex; gap: 8px; align-items: baseline; }
@@ -252,6 +256,11 @@ button.disclosure[aria-expanded="true"] svg { transform: rotate(90deg); }
 .prose code { font-size: .9em; }
 .prose a { color: var(--accent-hover); text-underline-offset: .15em; }
 .prose blockquote { margin-inline: 0; padding: 7px 12px; border-left: 2px solid var(--line); }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin-block: 1em; }
+.prose .tableWrapper { overflow-x: auto; margin-block: .8em; }
+.prose table { width: 100%; border-collapse: collapse; }
+.prose th, .prose td { padding: 7px 10px; border: 1px solid var(--line); }
+.prose th { background: var(--field); text-align: start; }
 .prose-empty .tiptap > p:first-child::before {
   content: "Écris ta note…";
   color: var(--muted);

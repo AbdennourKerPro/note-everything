@@ -1,16 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { TableKit } from "@tiptap/extension-table";
+import { closeHistory } from "@tiptap/pm/history";
+import { DOMParser, Slice } from "@tiptap/pm/model";
 import {
-  Bold, CodeXml, Heading2, Heading3, Italic, Link2, List, ListChecks, ListOrdered,
+  Bold, CodeXml, FileUp, Heading2, Heading3, Italic, Link2, List, ListChecks, ListOrdered,
   Redo2, Undo2,
 } from "lucide-react";
+import { allowedLink, markdownToHtml } from "./markdown";
 
-const allowedLink = (url: string) => /^(?:https?:\/\/|mailto:)/i.test(url);
 const extensions = [
   StarterKit.configure({
-    heading: { levels: [2, 3] },
     link: { openOnClick: "whenNotEditable", isAllowedUri: allowedLink },
     trailingNode: false,
   }),
@@ -19,6 +21,7 @@ const extensions = [
     nested: true,
     a11y: { checkboxLabel: (node) => node.textContent || "Élément de liste à cocher" },
   }),
+  TableKit.configure({ table: { renderWrapper: true } }),
 ];
 
 function documentFromText(body: string): JSONContent {
@@ -40,12 +43,39 @@ export function RichEditor({ document, body, disabled, readOnly, onChange }: {
 }) {
   const [link, setLink] = useState<string | null>(null);
   const [linkError, setLinkError] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  const markdownFile = useRef<HTMLInputElement>(null);
   const editor = useEditor({
     extensions,
     content: document ?? documentFromText(body),
     immediatelyRender: false,
     editable: !disabled && !readOnly,
-    editorProps: { attributes: { "aria-label": "Contenu de la note", "aria-multiline": "true", role: "textbox" } },
+    editorProps: {
+      attributes: { "aria-label": "Contenu de la note", "aria-multiline": "true", role: "textbox" },
+      handlePaste(view, event) {
+        const { state } = view;
+        const clipboard = event.clipboardData;
+        if (!view.editable || state.selection.$from.parent.type.spec.code || !clipboard
+          || clipboard.getData("text/html").includes("data-pm-slice=")) return false;
+
+        const markdown = clipboard.getData("text/markdown");
+        const source = markdown || clipboard.getData("text/plain");
+        try {
+          const html = markdownToHtml(source, !markdown);
+          if (!html) return false;
+          const template = view.dom.ownerDocument.createElement("template");
+          template.innerHTML = html;
+          const { content, firstChild, childCount } = DOMParser.fromSchema(state.schema).parse(template.content);
+          const open = childCount === 1 && firstChild?.type.name === "paragraph" ? 1 : 0;
+          const transaction = state.tr.replaceSelection(new Slice(content, open, open)).scrollIntoView();
+          view.dispatch(closeHistory(transaction));
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    },
     onUpdate: ({ editor }) => onChange(editor.getText({ blockSeparator: "\n" }), editor.getJSON()),
   });
   const active = useEditorState({
@@ -79,6 +109,40 @@ export function RichEditor({ document, body, disabled, readOnly, onChange }: {
   }, [editor, disabled, readOnly]);
 
   if (!editor) return <p className="muted" role="status">Ouverture de l’éditeur…</p>;
+
+  async function importMarkdown(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !editor?.isEditable || importing) return;
+
+    setImportError("");
+    if (!/\.(?:md|markdown)$/i.test(file.name)) {
+      setImportError("Choisis un fichier .md ou .markdown.");
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const source = await file.text();
+      if (editor.isDestroyed || !editor.isEditable) return;
+      const html = markdownToHtml(source);
+      if (!html) {
+        setImportError("Le fichier Markdown est vide.");
+        return;
+      }
+      const { doc } = editor.state;
+      const from = editor.isEmpty ? 0 : doc.content.size;
+      const inserted = editor.chain()
+        .insertContentAt({ from, to: doc.content.size }, html)
+        .command(({ tr }) => { closeHistory(tr); return true; })
+        .focus().run();
+      if (!inserted) setImportError("Impossible d’insérer le contenu du fichier Markdown.");
+    } catch {
+      setImportError("Impossible d’importer ce fichier Markdown.");
+    } finally {
+      setImporting(false);
+    }
+  }
 
   function applyLink() {
     if (!editor || link == null) return;
@@ -124,8 +188,14 @@ export function RichEditor({ document, body, disabled, readOnly, onChange }: {
             onClick={() => editor.chain().focus().undo().run()}><Undo2 size={17} aria-hidden /></button>
           <button type="button" className="icon-btn" aria-label="Rétablir" title="Rétablir" disabled={disabled || !active?.canRedo}
             onClick={() => editor.chain().focus().redo().run()}><Redo2 size={17} aria-hidden /></button>
+          <span className="format-divider" aria-hidden />
+          <button type="button" disabled={disabled || importing} onClick={() => markdownFile.current?.click()}>
+            <FileUp size={17} aria-hidden /> Importer .md
+          </button>
+          <input ref={markdownFile} type="file" accept=".md,.markdown" hidden onChange={importMarkdown} />
         </div>
       )}
+      {!readOnly && importError && <p className="editor-feedback error" role="alert">{importError}</p>}
       {!readOnly && link != null && (
         <div className="inline-form">
           <label htmlFor="note-link">Adresse du lien</label>
